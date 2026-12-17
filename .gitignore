@@ -1,6 +1,9 @@
 bin/
 obj/
 out/
+dist/
+__pycache__/
+*.zip
 TestResults/
 .vs/
 *.user

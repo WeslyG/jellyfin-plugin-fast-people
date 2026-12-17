@@ -1,0 +1,16 @@
+<Project>
+  <!-- Keep the plugin and its tests on the same Jellyfin ABI and runtime. -->
+  <PropertyGroup>
+    <JellyfinVersion Condition="'$(JellyfinVersion)' == ''">12.4.0</JellyfinVersion>
+    <TargetFramework>net10.0</TargetFramework>
+    <PluginVersion>1.0.0.0</PluginVersion>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(JellyfinVersion)' == '10.11.11'">
+    <TargetFramework>net9.0</TargetFramework>
+    <PluginVersion>0.11.1.0</PluginVersion>
+  </PropertyGroup>
+  <Target Name="CheckJellyfinVersion" BeforeTargets="PrepareForBuild">
+    <Error Condition="'$(JellyfinVersion)' != '12.4.0' and '$(JellyfinVersion)' != '10.11.11'"
+           Text="Unsupported JellyfinVersion. Select 12.4.0 or 10.11.11." />
+  </Target>
+</Project>

@@ -1,0 +1,103 @@
+name: Fast People
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Jellyfin ${{ matrix.server }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - server: '10.11.11'
+            sdk: '9.0.315'
+            image: jellyfin/jellyfin@sha256:aefb67e6a7ff1debdd154a78a7bbb780fd0c873d8639210a7f6a2016ad2b35db
+          - server: '12.4.0'
+            sdk: '10.0.405'
+            image: ghcr.io/jellyfin/jellyfin@sha256:7da5184caa38c553f219f6772476540081f392a68049e2b68c923f6daf877f8e
+    env:
+      SERVER: ${{ matrix.server }}
+      IMAGE: ${{ matrix.image }}
+      SDK: ${{ matrix.sdk }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Test and publish DLL
+        run: |
+          mkdir -p out/packages
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+            -e SERVER -e DOTNET_CLI_TELEMETRY_OPTOUT=1 \
+            -v "$PWD/src:/src/src" -v "$PWD/tests:/src/tests" \
+            -v "$PWD/Directory.Build.props:/src/Directory.Build.props:ro" \
+            -v "$PWD/out:/src/out" -w /src "mcr.microsoft.com/dotnet/sdk:$SDK" sh -ec '
+              dotnet test tests -c Release -p:JellyfinVersion="$SERVER"
+              dotnet publish src -c Release -p:JellyfinVersion="$SERVER" --no-restore -o "out/$SERVER"
+            '
+      - name: Package and check release metadata
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            python3 scripts/package.py "$SERVER" --tag "$GITHUB_REF_NAME"
+          else
+            python3 scripts/package.py "$SERVER" --snapshot
+          fi
+      - name: Test ZIP on an isolated Jellyfin instance
+        run: |
+          docker pull "$IMAGE"
+          python3 tests/smoke.py "$SERVER" "$IMAGE"
+      - name: Match reviewed archive and DLL
+        id: reviewed
+        if: github.event_name != 'pull_request'
+        run: |
+          sha256sum "out/packages/FastPeople-Jellyfin-$SERVER.zip" "out/$SERVER/Jellyfin.Plugin.FastPeople.dll" > candidate.sha256
+          cat candidate.sha256
+          if [[ -f release/SHA256SUMS ]] && [[ $(grep -Fxc -f release/SHA256SUMS candidate.sha256) == 2 ]]; then
+            echo "approved=true" >> "$GITHUB_OUTPUT"
+          elif [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            echo "::error::Unreviewed build. Check the VirusTotal reports and hashes before tagging."
+            exit 1
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: steps.reviewed.outputs.approved == 'true'
+        with:
+          name: FastPeople-Jellyfin-${{ matrix.server }}
+          path: out/packages/
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: FastPeople-Jellyfin-*
+          path: out/packages
+          merge-multiple: true
+      - name: Verify downloads and publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          grep '  out/packages/' release/SHA256SUMS | sha256sum -c -
+          (cd out/packages && sha256sum -c *.sha256)
+          awk -v tag="$GITHUB_REF_NAME" '/^## / { if (found) exit; found=($2==tag); next } found' CHANGELOG.md > notes.md
+          test -s notes.md
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Fast People $GITHUB_REF_NAME" \
+            --notes-file notes.md out/packages/*.zip out/packages/*.sha256
