@@ -1,0 +1,20 @@
+[
+  {
+    "guid": "5cd8eaed-fb0b-45ba-afb9-daf6fbb431c1",
+    "name": "Fast People",
+    "overview": "Сразу открывает карточки персон и обновляет недостающие данные в фоне.",
+    "description": "Серверный плагин для Jellyfin 12.4. Возвращает сохранённые данные персоны, а запрос недостающей биографии или фотографии передаёт в штатную очередь Jellyfin.",
+    "owner": "WeslyG",
+    "category": "Metadata",
+    "versions": [
+      {
+        "version": "1.0.0.0",
+        "changelog": "Быстрая загрузка карточек, фоновое обновление с ограничением частоты и поддержка обоих маршрутов Jellyfin 12.4.",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/WeslyG/jellyfin-plugin-fast-people/main/dist/FastPeople-1.0.0.0.zip",
+        "checksum": "95a4f35d53c92b261399869291a40eb8",
+        "timestamp": "2026-12-17T16:13:00Z"
+      }
+    ]
+  }
+]
